@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Lazy Arena 3.0: OVERDRIVE</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+    <div id="admin-chat-box"><div class="ac-title">Server Broadcast</div><div id="admin-chat-msg"></div></div>
+    <header id="action-bar">
+        <div class="ab-row">
+            <div class="ab-pill-group">
+                <div class="pill pill-wave" id="ui-wave">🌊 Wave 1</div>
+                <div class="pill pill-zombies" id="ui-zombies">🧟 0</div>
+                <div class="pill pill-trophy" id="ui-highscore">🏆 PB: 0</div>
+                <div class="pill pill-overdrive" id="ui-overdrive-pill">⚡ OVERDRIVE</div>
+                <div class="pill pill-party" id="ui-party-pill">🌐</div>
+            </div>
+            <div class="ab-actions">
+                <button class="ab-icon-btn" id="btn-music-hud" onclick="toggleMusic()">🎵</button>
+                <button class="ab-icon-btn" id="btn-sfx-hud" onclick="toggleSFX()">🔊</button>
+                <button id="shield-btn" onclick="openAuth()">🛡️</button>
+                <button id="pause-btn" onclick="togglePause()">☰</button>
+            </div>
+        </div>
+        <div class="hp-container-wrapper" id="hp-grid">
+            <div class="hp-track" id="track-p1"><div class="hp-fill hp-fill-p1" id="ui-hp-fill-1"></div><div class="hp-text" id="ui-hp-text-1">100 / 100 HP</div></div>
+            <div class="hp-track" id="track-p2" style="display:none;"><div class="hp-fill hp-fill-p2" id="ui-hp-fill-2"></div><div class="hp-text" id="ui-hp-text-2">100 / 100 HP</div></div>
+            <div class="hp-track" id="track-p3" style="display:none;"><div class="hp-fill hp-fill-p3" id="ui-hp-fill-3"></div><div class="hp-text" id="ui-hp-text-3">100 / 100 HP</div></div>
+            <div class="hp-track" id="track-p4" style="display:none;"><div class="hp-fill hp-fill-p4" id="ui-hp-fill-4"></div><div class="hp-text" id="ui-hp-text-4">100 / 100 HP</div></div>
+        </div>
+        <div id="notif-stack">
+            <div id="revive-banner" class="banner urgent"><span id="revive-icon">🪦</span><span id="revive-text">TEAMMATE DOWN! STAND NEAR TO REVIVE</span></div>
+            <div id="gps-banner" class="banner gps"><span id="gps-icon"></span><span id="gps-text"></span></div>
+            <div id="notif-banner" class="banner"><span id="notif-icon"></span><span id="notif-text"></span></div>
+        </div>
+    </header>
+    <div id="combo-ui"></div>
+    <div id="boo-flash">👻 BOO!</div>
+    <button id="ability-btn-p1" class="ability-btn" onclick="triggerWhisper(players[0])">👁️ Whisper (RB)</button>
+    <button id="shrine-btn-p1" class="shrine-btn" onclick="triggerLuckyShrine(players[0])">⛩️ Place Shrine (LB)</button>
+    <main id="game-area">
+        <canvas id="gameCanvas"></canvas>
+        <div id="luck-bar-wrap"><div id="luck-bar-fill"></div><div id="luck-bar-text">🍀 LUCK LV.1 (0.5%): 0 / 1000</div></div>
+    </main>
+    <div id="main-menu">
+        <div class="menu-audio-row">
+            <button class="audio-chip" id="btn-music-menu" onclick="toggleMusic()">🎵 Music: ON</button>
+            <button class="audio-chip" id="btn-sfx-menu" onclick="toggleSFX()">🔊 SFX: ON</button>
+        </div>
+        <button id="admin-gear" onclick="promptAdminUpdate()">⚙️</button>
+        <div class="title-box"><h1>Lazy Arena</h1><p>⚡ OVERDRIVE ⚡</p></div>
+        <div class="menu-version-bar">⚡ VERSION 3.0 • OVERDRIVE UPDATE ⚡</div>
+        <div id="pb-box"></div>
+        <div id="loading-container"><div id="loading-bar"><div id="loading-fill"></div></div><div class="loading-text" id="loading-text">Charging Overdrive...</div></div>
+        <div id="menu-buttons">
+            <button class="btn btn-green" onclick="initiateRunModeSelection(false)">▶ Begin New Run</button>
+            <button class="btn btn-light" id="btn-continue" onclick="initiateRunModeSelection(true)" disabled>Continue Wave</button>
+            <button class="btn btn-disabled" id="btn-leaderboard" onclick="showLeaderboard()">🏆 Global Leaderboard</button>
+            <button class="btn btn-gold" id="btn-patchnotes" onclick="showPatchNotes()">⚡ Patch Notes: OVERDRIVE</button>
+        </div>
+    </div>
+    <div id="patchnotes-overlay" class="overlay">
+        <h2 class="modal-head">⚡ PATCH NOTES: OVERDRIVE ⚡</h2>
+        <div id="pn-list"></div>
+        <button class="btn btn-light" style="width:100%;max-width:420px;" onclick="closeOverlay('patchnotes-overlay')">Close (B)</button>
+    </div>
+    <div id="mode-overlay" class="overlay">
+        <h2 style="color:#38bdf8;font-size:30px;font-weight:900;margin-bottom:24px;">Choose Match Type</h2>
+        <div class="mode-btn-wrap" style="width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px;">
+            <button class="btn btn-green" onclick="selectMatchMode('single')">👤 Single Player</button>
+            <button class="btn btn-light" id="card-coop-select" onclick="selectMatchMode('coop')">👥 Local Split-Screen (1–4P)</button>
+            <button class="btn btn-purple" id="card-online-select" onclick="selectMatchMode('online')">🌐 Online Party (Room Code)</button>
+            <button class="btn btn-light" style="margin-top:8px;font-size:14px;padding:10px;" onclick="closeOverlay('mode-overlay')">Back</button>
+        </div>
+    </div>
+    <div id="run-type-overlay" class="overlay">
+        <h2 style="color:#38bdf8;font-size:30px;font-weight:900;margin-bottom:24px;">Select Game Mode</h2>
+        <div class="mode-btn-wrap" style="width:100%;max-width:340px;display:flex;flex-direction:column;gap:12px;">
+            <button class="btn btn-green" onclick="selectRunType(false)">⚔️ Normal Mode (Wave 200)</button>
+            <button class="btn btn-endless" onclick="selectRunType(true)">♾️ ENDLESS Mode (Forever)</button>
+            <button class="btn btn-light" style="margin-top:8px;font-size:14px;padding:10px;" onclick="closeOverlay('run-type-overlay');document.getElementById('mode-overlay').style.display='flex';">Back</button>
+        </div>
+    </div>
+    <div id="name-overlay" class="overlay" style="z-index:145;">
+        <div style="background:white;padding:24px;border-radius:28px;width:100%;max-width:350px;text-align:center;border:4px solid #38bdf8;">
+            <h2 style="color:#0f172a;font-size:26px;font-weight:900;margin-bottom:14px;">Enter Player Names</h2>
+            <input type="text" id="p1-name-input" class="name-input" placeholder="Player 1 Name" maxlength="16">
+            <input type="text" id="p2-name-input" class="name-input" placeholder="Player 2 Name" maxlength="16" style="display:none;">
+            <input type="text" id="p3-name-input" class="name-input" placeholder="Player 3 Name" maxlength="16" style="display:none;">
+            <input type="text" id="p4-name-input" class="name-input" placeholder="Player 4 Name" maxlength="16" style="display:none;">
+            <button class="btn btn-green" id="btn-confirm-names" style="width:100%;" onclick="confirmNames()">▶ Continue</button>
+            <button class="btn btn-light" style="width:100%;margin-top:8px;font-size:14px;padding:10px;" onclick="closeOverlay('name-overlay');document.getElementById('mode-overlay').style.display='flex';">Back</button>
+        </div>
+    </div>
+    <div id="party-overlay" class="overlay">
+        <div class="party-card">
+            <h2 style="font-size:24px;font-weight:900;color:#fff;margin-bottom:12px;">🌐 Online Party</h2>
+            <div id="party-setup-view">
+                <button class="btn btn-green" style="width:100%;margin-bottom:14px;" onclick="createOnlineParty()">✨ Create Party Room</button>
+                <div style="font-size:12px;color:#94a3b8;font-weight:800;margin-bottom:8px;">OR JOIN WITH ROOM CODE</div>
+                <input type="text" id="party-code-input" class="party-input" placeholder="CODE" maxlength="6">
+                <button class="btn btn-accent" style="width:100%;margin-bottom:10px;" onclick="joinOnlineParty()">🔗 Join Party</button>
+                <button class="btn btn-light" style="width:100%;padding:10px;font-size:14px;" onclick="closeOverlay('party-overlay');document.getElementById('mode-overlay').style.display='flex';">Back</button>
+            </div>
+            <div id="party-lobby-view" style="display:none;">
+                <div style="font-size:11px;color:#94a3b8;font-weight:900;letter-spacing:2px;">ROOM CODE</div>
+                <div class="party-code-badge" id="party-room-code-display">-----</div>
+                <div style="font-size:12px;color:#a5d8ff;font-weight:800;margin-bottom:4px;">Cross-Play P2P + Cloud Sync</div>
+                <div class="party-member-list" id="party-member-list"></div>
+                <button class="btn btn-green" id="btn-start-party" style="width:100%;margin-bottom:10px;display:none;" onclick="hostStartPartyGame()">▶ Start Party Run</button>
+                <div id="party-wait-msg" style="color:#ffd43b;font-weight:900;font-size:14px;margin-bottom:12px;display:none;">Waiting for Host to start...</div>
+                <button class="btn btn-light" style="width:100%;padding:10px;font-size:14px;" onclick="leaveOnlineParty()">Leave Party</button>
+            </div>
+        </div>
+    </div>
+    <div id="leaderboard-overlay" class="overlay">
+        <h2 class="modal-head">🏆 GLOBAL TOP 50 🏆</h2>
+        <div id="lb-list"><div style="color:white;text-align:center;">Loading scores from Firebase...</div></div>
+        <button class="btn btn-light" style="width:100%;max-width:420px;" onclick="closeOverlay('leaderboard-overlay')">Close (B)</button>
+    </div>
+    <div id="drawer-wrapper"><button id="drawer-handle" onclick="toggleDrawer()">▲ Deck</button><div id="drawer-content"></div></div>
+    <div id="draft-overlay" class="overlay"><div id="draft-split-container"></div></div>
+    <div id="pause-overlay" class="overlay">
+        <h1 style="color:#fff;font-size:46px;font-weight:900;margin-bottom:28px;letter-spacing:8px;">PAUSED</h1>
+        <div class="pause-btn-wrap" style="width:100%;max-width:320px;display:flex;flex-direction:column;gap:12px;">
+            <button class="btn btn-green" onclick="togglePause()">▶ Resume Game</button>
+            <div style="display:flex;gap:10px;">
+                <button class="btn btn-light" id="btn-music-pause" style="flex:1;padding:12px;font-size:14px;" onclick="toggleMusic()">🎵 Music: ON</button>
+                <button class="btn btn-light" id="btn-sfx-pause" style="flex:1;padding:12px;font-size:14px;" onclick="toggleSFX()">🔊 SFX: ON</button>
+            </div>
+            <button class="btn btn-light" style="flex-direction:column;padding:12px;" onclick="pauseToMenu()">🏠 Back to Menu<span style="font-size:11px;color:#868e96;margin-top:4px;font-weight:800;">SOLO PROGRESS SAVES!</span></button>
+            <button class="btn btn-disabled" style="background:#ffe3e3;color:#e03131;border-color:#ffc9c9;" onclick="leaveGame()">❌ Leave Game</button>
+        </div>
+    </div>
+    <div id="win-overlay" class="overlay" style="background:radial-gradient(circle at top, rgba(16,42,67,0.96), rgba(9,17,26,0.98));">
+        <div style="background:linear-gradient(180deg,#1971c2 0%,#2b8a3e 100%);border:4px solid #ffd43b;box-shadow:0 20px 50px rgba(24,100,171,0.35);border-top:6px solid #fff;padding:32px 24px;width:100%;max-width:320px;border-radius:28px;text-align:center;margin-bottom:30px;">
+            <div style="font-size:34px;margin-bottom:6px;">🏆⚡✨</div>
+            <h1 style="color:#fff;font-size:34px;font-weight:900;margin-bottom:6px;">OVERDRIVE CLEAR!</h1>
+            <div style="color:#ffd43b;font-size:13px;letter-spacing:2px;margin-bottom:26px;font-weight:900;">⚡ WAVE 200 CLEARED ⚡</div>
+            <div style="background:rgba(0,0,0,0.2);padding:14px 16px;border-radius:16px;display:flex;justify-content:space-between;align-items:center;"><span style="color:#e7f5ff;font-size:13px;font-weight:800;">🧟 Zombies Defeated</span><span style="color:#fff;font-size:22px;font-weight:900;font-family:monospace;" id="ws-kills">0</span></div>
+        </div>
+        <div style="width:100%;max-width:320px;"><button class="btn btn-green" style="width:100%;" onclick="returnToMenu()">🏠 Main Menu</button></div>
+    </div>
+    <div id="death-overlay" class="overlay" style="background:radial-gradient(circle at top, rgba(20,24,36,0.96), rgba(5,6,12,0.98));">
+        <div style="background:linear-gradient(180deg,#182232 0%,#0b0d14 100%);border:2px solid #2b3a4a;border-top:5px solid #e03131;padding:32px 24px;width:100%;max-width:320px;border-radius:26px;text-align:center;margin-bottom:30px;">
+            <div style="font-size:28px;margin-bottom:4px;">🪦💀</div>
+            <h1 style="color:#fff;font-size:44px;font-weight:900;margin-bottom:4px;letter-spacing:8px;">DEAD</h1>
+            <div style="color:#ff8787;font-size:12px;letter-spacing:3px;margin-bottom:26px;font-weight:900;">YOU WERE OVERRUN</div>
+            <div style="display:flex;flex-direction:column;gap:12px;">
+                <div style="display:flex;justify-content:space-between;border-bottom:1px solid #253242;padding-bottom:8px;"><span style="color:#a5d8ff;font-size:12px;font-weight:800;">🌊 Wave Reached</span><span style="color:#fff;font-size:20px;font-family:monospace;" id="ds-wave">1</span></div>
+                <div style="display:flex;justify-content:space-between;border-bottom:1px solid #253242;padding-bottom:8px;"><span style="color:#a5d8ff;font-size:12px;font-weight:800;">⏱️ Time Lived</span><span style="color:#fff;font-size:20px;font-family:monospace;" id="ds-time">00:00</span></div>
+                <div style="display:flex;justify-content:space-between;"><span style="color:#a5d8ff;font-size:12px;font-weight:800;">🧟 Zombies Defeated</span><span style="color:#fff;font-size:20px;font-family:monospace;" id="ds-kills">0</span></div>
+            </div>
+        </div>
+        <div style="width:100%;max-width:320px;">
+            <button class="btn btn-green" id="btn-play-again" style="width:100%;margin-bottom:12px;" onclick="playAgainAction()">🔄 Play Again</button>
+            <button class="btn btn-light" style="width:100%;background:#161b26;color:#fff;border-color:#2b3a4a;box-shadow:0 6px 0 #090b10;" onclick="returnToMenu()">🏠 Main Menu</button>
+        </div>
+    </div>
+    <div id="admin-auth" class="overlay"><div class="auth-box"><h3 style="color:#212529;margin-bottom:8px;">System Override</h3><input type="password" id="auth-input" placeholder="••••" maxlength="4"><div class="auth-btn-group"><button class="btn btn-green" style="padding:12px;flex:1;" onclick="checkAuth()">Unlock</button><button class="btn btn-light" style="padding:12px;flex:1;" onclick="cancelAuth()">Cancel</button></div></div></div>
+    <div id="admin-panel" class="overlay">
+        <div class="admin-box">
+            <h2 style="margin-bottom:12px;color:#102a43;text-align:center;font-size:20px;">Global Controls</h2>
+            <div style="font-size:10px;font-weight:900;color:#868e96;text-transform:uppercase;margin-bottom:3px;">Give Card (Self Only)</div>
+            <div class="admin-row"><select id="admin-specific-card" class="admin-select"></select><button class="btn btn-green admin-mini-btn" onclick="adminAction('giveSpecific')">Give Me</button></div>
+            <div style="font-size:10px;font-weight:900;color:#e03131;text-transform:uppercase;margin-bottom:3px;">Global Card Giver (All Players)</div>
+            <div class="admin-row"><select id="admin-global-card" class="admin-select" style="border-color:#ffc9c9;"></select><button class="btn btn-accent admin-mini-btn" onclick="adminAction('giveGlobal')">🌍 Give All</button></div>
+            <div class="admin-chat-wrap"><input type="text" id="admin-chat-input" placeholder="Broadcast to all servers..."><button class="btn btn-green admin-mini-btn" onclick="sendAdminChat()">Send</button></div>
+            <button class="admin-btn" style="background:#ffe3e3;color:#e03131;border-color:#ffc9c9;" onclick="adminAction('adminDrop')">✨ Global Admin Drop</button>
+            <button class="admin-btn" id="btn-weather" style="background:#eebefa;color:#6741d9;border-color:#d0bfff;" onclick="adminAction('weather')">🌩️ Toggle Admin Weather</button>
+            <button class="admin-btn" onclick="adminAction('skip10')">⏩ Skip 10 Waves (All)</button>
+            <button class="admin-btn" onclick="adminAction('max')">🚀 Max Out Stats (All)</button>
+            <button class="admin-btn" onclick="adminAction('spawn20')">🧟 Spawn 20 Zombies (All)</button>
+            <button class="admin-btn" style="background:#ffe3e3;color:#e03131;border-color:#ffc9c9;" onclick="adminAction('killall')">☢️ Wipe Map (All)</button>
+            <button class="admin-btn" id="btn-god" onclick="adminAction('god')">😇 God Mode (Local): Off</button>
+            <button class="admin-btn" style="background:#102a43;color:white;margin-top:6px;" onclick="closeAdminPanel()">Close</button>
+        </div>
+    </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
